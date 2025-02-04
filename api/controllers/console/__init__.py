@@ -388,6 +388,7 @@ def _register_controllers() -> tuple[ModuleType, ...]:
 
 (
     apikey,
+    enterprise_webapp,
     evaluation,
     extension,
     file_scan,
