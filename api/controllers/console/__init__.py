@@ -408,6 +408,7 @@ def _register_controllers() -> tuple[ModuleType, ...]:
     apikey,
     dify_builder,
     dify_builder_policy,
+    enterprise_webapp,
     evaluation,
     extension,
     file_scan,
