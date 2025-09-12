@@ -58,7 +58,7 @@
     right: var(--${buttonId}-right, 1rem);
     bottom: ${iframeBottomOffset};
     left: unset;
-    min-width: 24rem;
+    min-width: 48rem;
     width: 48%;
     max-width: 40rem;
     min-height: 36.25rem;
