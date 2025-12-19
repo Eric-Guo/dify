@@ -6,12 +6,13 @@ from sqlalchemy import ColumnElement, and_, delete, select
 from sqlalchemy.orm import Session
 
 from core.agent.workspace import AgentWorkspaceNotFoundError, WorkspaceOwnerScope
-from libs.datetime_utils import naive_utc_now
+from libs.datetime_utils import ensure_naive_utc, naive_utc_now
 from models.agent import AgentWorkingResourceStatus, AgentWorkspace, AgentWorkspaceOwnerType
 from models.enums import ConversationFromSource, InvokeFrom
 from models.installed_app_connection import InstalledAppConnectionConfiguration
 from models.model import App, Conversation
 from repositories.agent.agent_workspace_repository import AgentWorkspaceRepository
+from services.errors.conversation import ConversationCannotDeleteTodayError
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,9 @@ def retire_conversation(*, app_model: App, conversation: Conversation, session: 
     all lifecycle changes together, then enqueue cleanup after that commit.
     This function neither commits nor dispatches background tasks.
     """
+    if ensure_naive_utc(conversation.created_at).date() == naive_utc_now().date():
+        raise ConversationCannotDeleteTodayError()
+
     workspaces = AgentWorkspaceRepository(session=session)
     binding_id = conversation.agent_workspace_binding_id
     if binding_id is not None:
