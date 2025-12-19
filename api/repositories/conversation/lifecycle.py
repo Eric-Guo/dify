@@ -6,6 +6,7 @@ from sqlalchemy import ColumnElement, and_, delete, select
 from sqlalchemy.orm import Session
 
 from core.agent.workspace import AgentWorkspaceNotFoundError, WorkspaceOwnerScope
+from libs.datetime_utils import naive_utc_now
 from models.agent import AgentWorkingResourceStatus, AgentWorkspace, AgentWorkspaceOwnerType
 from models.enums import ConversationFromSource, InvokeFrom
 from models.installed_app_connection import InstalledAppConnectionConfiguration
@@ -67,6 +68,7 @@ def retire_conversation(*, app_model: App, conversation: Conversation, session: 
         conversation_id=conversation.id,
     )
     conversation.is_deleted = True
+    conversation.updated_at = naive_utc_now()
     session.execute(
         delete(InstalledAppConnectionConfiguration).where(
             InstalledAppConnectionConfiguration.tenant_id == app_model.tenant_id,
