@@ -5,6 +5,7 @@ from uuid import UUID
 
 from flask_restx import Resource
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from werkzeug.exceptions import BadRequest
 
 from controllers.common.errors import (
     ConversationNotFoundHTTPError,
@@ -55,7 +56,7 @@ from services.app.console_service import ConsoleAppNotFoundError
 from services.entities.conversation_entities import ConsoleConversationFilters
 from services.entities.log_identity import ConsoleLogIdentitySource
 from services.errors.base import NoPermissionError
-from services.errors.conversation import ConversationNotExistsError
+from services.errors.conversation import ConversationCannotDeleteTodayError, ConversationNotExistsError
 
 
 class ConversationLogFilterQuery(BaseModel):
@@ -255,6 +256,8 @@ class CompletionConversationDetailApi(Resource):
             )
         except ConsoleAppNotFoundError as exc:
             raise AppNotFoundError(str(exc)) from exc
+        except ConversationCannotDeleteTodayError as error:
+            raise BadRequest("Today's conversations cannot be deleted.") from error
         except ConversationNotExistsError as exc:
             raise ConversationNotFoundHTTPError() from exc
         return "", HTTPStatus.NO_CONTENT
@@ -383,6 +386,8 @@ class ChatConversationDetailApi(Resource):
             )
         except ConsoleAppNotFoundError as exc:
             raise AppNotFoundError(str(exc)) from exc
+        except ConversationCannotDeleteTodayError as error:
+            raise BadRequest("Today's conversations cannot be deleted.") from error
         except ConversationNotExistsError as exc:
             raise ConversationNotFoundHTTPError() from exc
         return "", HTTPStatus.NO_CONTENT
