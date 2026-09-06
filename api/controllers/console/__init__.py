@@ -571,6 +571,7 @@ __all__ = [
     "dify_builder_policy",
     "email_register",
     "endpoint",
+    "enterprise_webapp",
     "evaluation",
     "extension",
     "external",
