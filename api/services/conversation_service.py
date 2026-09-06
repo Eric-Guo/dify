@@ -11,7 +11,6 @@ from repositories.conversation_access import conversation_owner_scope
 from services.errors.conversation import ConversationNotExistsError
 from services.external_agents.retention import ExternalDeletionKind
 from tasks.collect_agent_resources_task import enqueue_agent_resource_collection
-from tasks.delete_conversation_task import delete_conversation_related_data
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +76,3 @@ class ConversationService:
         fence_external_parent(tenant_id, ExternalDeletionKind.CONVERSATION, conversation_id)
         if retired_workspace_ids:
             enqueue_agent_resource_collection(tenant_id=tenant_id, workspace_ids=retired_workspace_ids)
-        try:
-            delete_conversation_related_data.delay(conversation_id)
-        except Exception:
-            logger.exception("Failed to enqueue cleanup for conversation %s", conversation_id)

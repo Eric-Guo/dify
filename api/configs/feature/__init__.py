@@ -1558,8 +1558,8 @@ class CeleryScheduleTasksConfig(BaseSettings):
         default=True,
     )
     ENABLE_CONVERSATION_CLEANUP_TASK: bool = Field(
-        description="Enable periodic recovery of conversation cleanup and detached retired Workspaces",
-        default=True,
+        description="Enable permanent cleanup of retained, soft-deleted conversations and recovery of detached retired Workspaces",
+        default=False,
     )
     CONVERSATION_CLEANUP_TASK_INTERVAL: PositiveInt = Field(
         description="Conversation cleanup recovery interval in minutes",
