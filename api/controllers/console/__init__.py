@@ -143,6 +143,7 @@ def _register_controllers() -> tuple[ModuleType, ...]:
     # Import other controllers
     from . import (
         apikey,
+        enterprise_webapp,
         evaluation,
         extension,
         feature,
@@ -276,6 +277,7 @@ def _register_controllers() -> tuple[ModuleType, ...]:
 
     return (
         apikey,
+        enterprise_webapp,
         evaluation,
         extension,
         file_scan,
