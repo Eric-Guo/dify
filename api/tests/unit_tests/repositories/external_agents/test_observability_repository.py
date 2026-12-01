@@ -1192,6 +1192,7 @@ def test_composed_conversation_hook_fences_real_owned_data(
 ) -> None:
     import extensions.ext_application_services as composition
     from services import conversation_service
+    from tasks.delete_conversation_task import delete_conversation_related_data
 
     identifier = invocation(sessions)
     conversation, slot_key = uid(), "c" * 64
@@ -1220,10 +1221,10 @@ def test_composed_conversation_hook_fences_real_owned_data(
     )
     monkeypatch.setattr(composition, "application_services", lambda: application)
 
-    def skip_broker_publication(conversation_id: str) -> None:
-        del conversation_id
+    def reject_permanent_deletion(conversation_id: str) -> None:
+        pytest.fail(f"Soft-deleted conversation {conversation_id} was queued for permanent deletion")
 
-    monkeypatch.setattr(conversation_service.delete_conversation_related_data, "delay", skip_broker_publication)
+    monkeypatch.setattr(delete_conversation_related_data, "delay", reject_permanent_deletion)
     conversation_service.ConversationService.enqueue_delete_cleanup(
         tenant_id=TENANT, conversation_id=conversation, retired_workspace_ids=()
     )

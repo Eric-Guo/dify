@@ -18,7 +18,7 @@ from models.enums import ConversationFromSource
 from models.model import App, AppMode, Conversation, EndUser
 from models.resource_access_token import ResourceAccessToken
 from models.web import PinnedConversation
-from repositories import conversation_lifecycle
+from repositories.conversation import lifecycle
 from repositories.conversation_repository import ConversationRepository
 from services.auth.resource_access_token_contracts import ResourceAccessTokenResource
 from services.conversation_command_service import ConversationCommandService
@@ -313,7 +313,7 @@ def test_delete_preserves_utc_date_policy(
     harness: _Harness, monkeypatch: pytest.MonkeyPatch, created_today: bool
 ) -> None:
     now = datetime(2026, 11, 3, 0, 0, 1)
-    monkeypatch.setattr(conversation_lifecycle, "naive_utc_now", lambda: now)
+    monkeypatch.setattr(lifecycle, "naive_utc_now", lambda: now)
     with harness.source.factory.begin() as session:
         conversation = session.get_one(Conversation, harness.source.conversation.id)
         conversation.created_at = now if created_today else now - timedelta(seconds=2)

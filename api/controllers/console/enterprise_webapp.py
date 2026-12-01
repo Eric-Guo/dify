@@ -21,19 +21,19 @@ from services.system_feature_service import SystemFeatureService
 
 
 class WebAppQuery(BaseModel):
-    appId: str = Field(min_length=1)
+    app_id: str = Field(alias="appId", min_length=1)
 
 
 class WebAppAccessModePayload(WebAppQuery):
-    accessMode: Literal["public", "private", "private_all", "sso_verified"]
+    access_mode: Literal["public", "private", "private_all", "sso_verified"] = Field(alias="accessMode")
     subjects: list[dict[str, JsonValue]] | None = None
 
 
 class WebAppSubjectQuery(BaseModel):
     keyword: str | None = None
-    groupId: str | None = None
-    resultsPerPage: int | None = Field(default=None, ge=1)
-    pageNumber: int | None = Field(default=None, ge=1)
+    group_id: str | None = Field(default=None, alias="groupId")
+    results_per_page: int | None = Field(default=None, alias="resultsPerPage", ge=1)
+    page_number: int | None = Field(default=None, alias="pageNumber", ge=1)
 
 
 class WebAppResultResponse(ResponseModel):
@@ -55,7 +55,7 @@ class AppAccessModeApi(Resource):
     def post(self):
         payload = validate_request(WebAppAccessModePayload)
         result = EnterpriseService.WebAppAuth.update_app_access_mode(
-            app_id=payload.appId, access_mode=payload.accessMode, subjects=payload.subjects
+            app_id=payload.app_id, access_mode=payload.access_mode, subjects=payload.subjects
         )
         return dump_response(WebAppResultResponse, {"result": bool(result)})
 
@@ -69,7 +69,7 @@ class AppWhiteListSubjectsApi(Resource):
     @enterprise_license_required
     def get(self):
         query = validate_request(WebAppQuery)
-        return EnterpriseService.WebAppAuth.get_app_whitelist_subjects(app_id=query.appId)
+        return EnterpriseService.WebAppAuth.get_app_whitelist_subjects(app_id=query.app_id)
 
 
 @console_ns.route("/enterprise/webapp/app/subject/search")
@@ -83,9 +83,9 @@ class AppSubjectSearchApi(Resource):
         query = validate_request(WebAppSubjectQuery)
         return EnterpriseService.WebAppAuth.search_subjects(
             keyword=query.keyword,
-            group_id=query.groupId,
-            results_per_page=query.resultsPerPage,
-            page_number=query.pageNumber,
+            group_id=query.group_id,
+            results_per_page=query.results_per_page,
+            page_number=query.page_number,
         )
 
 
@@ -102,5 +102,5 @@ class AppConsoleWebAuthPermissionApi(Resource):
             return dump_response(WebAppResultResponse, {"result": True})
 
         query = validate_request(WebAppQuery)
-        result = application_services().webapp_access.is_user_allowed(user_id=str(current_user.id), app_id=query.appId)
+        result = application_services().webapp_access.is_user_allowed(user_id=str(current_user.id), app_id=query.app_id)
         return dump_response(WebAppResultResponse, {"result": bool(result)})

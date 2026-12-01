@@ -20,7 +20,7 @@ from models.enums import InvokeFrom as ModelInvokeFrom
 from models.model import App, AppMode, Conversation, Message
 from models.utils.file_input_compat import restore_input_files
 from models.web import PinnedConversation
-from repositories import conversation_lifecycle
+from repositories.conversation import lifecycle
 from repositories.conversation_repository import ConversationRepository
 from services.conversation_command_service import ConversationCommandService
 from services.conversation_name_service import ConversationNameService
@@ -380,7 +380,7 @@ def test_delete_preserves_utc_date_policy_and_messages(
     conversations: _Conversations, monkeypatch: pytest.MonkeyPatch, created_today: bool
 ) -> None:
     now = datetime(2026, 10, 1, 0, 0, 1)
-    monkeypatch.setattr(conversation_lifecycle, "naive_utc_now", lambda: now)
+    monkeypatch.setattr(lifecycle, "naive_utc_now", lambda: now)
     conversation = _conversation(conversations)
     _message(conversations, conversation)
     with conversations.factory.begin() as session:
