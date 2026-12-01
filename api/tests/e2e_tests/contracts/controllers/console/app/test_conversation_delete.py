@@ -27,7 +27,7 @@ from models import Account, Tenant, TenantAccountJoin
 from models.agent import AgentWorkingResourceStatus, AgentWorkspace, AgentWorkspaceOwnerType
 from models.enums import ConversationFromSource
 from models.model import App, AppMode, Conversation
-from repositories import conversation_lifecycle
+from repositories.conversation import lifecycle
 from repositories.conversation_repository import ConversationRepository
 from services.conversation_command_service import ConversationCommandService
 from tests.helpers.unit.model_factories import make_account, make_app, make_conversation
@@ -353,7 +353,7 @@ def test_delete_preserves_utc_date_policy(
     harness: _Harness, monkeypatch: pytest.MonkeyPatch, kind: _Kind, mode: AppMode, created_today: bool
 ) -> None:
     now = datetime(2026, 11, 3, 0, 0, 1)
-    monkeypatch.setattr(conversation_lifecycle, "naive_utc_now", lambda: now)
+    monkeypatch.setattr(lifecycle, "naive_utc_now", lambda: now)
     harness.mode(mode)
     with harness.factory.begin() as session:
         conversation = session.get_one(Conversation, harness.conversation.id)

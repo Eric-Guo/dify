@@ -219,6 +219,8 @@ class TestNodeFactoryCases:
             factory = DifyNodeFactory(
                 init_params=build_test_graph_init_params(),
                 runtime_state=RuntimeState(variable_pool=VariablePool(), start_at=0, workflow_id="workflow"),
+                knowledge_retrieval=make_knowledge_retriever(),
+                knowledge_index_files=_knowledge_index_files(),
             )
             data = {
                 "type": BuiltinNodeTypes.DOCUMENT_EXTRACTOR,
