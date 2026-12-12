@@ -188,7 +188,7 @@ def test_logstore_keeps_the_same_secret_free_run_snapshot(
     monkeypatch.setattr(logstore.AliyunLogStore, "_instance", None)
     monkeypatch.setattr(logstore.AliyunLogStore, "_initialized", False)
     monkeypatch.setattr(logstore.AliyunLogStore, "_check_endpoint_connectivity", lambda *_args: None)
-    monkeypatch.setenv("ALIYUN_SLS_ENDPOINT", "example.invalid")
+    monkeypatch.setenv("ALIYUN_SLS_ENDPOINT", "127.0.0.1")
     monkeypatch.setenv("ALIYUN_SLS_ACCESS_KEY_ID", "test-key")
     monkeypatch.setenv("ALIYUN_SLS_ACCESS_KEY_SECRET", "test-secret")
     user = EndUser(

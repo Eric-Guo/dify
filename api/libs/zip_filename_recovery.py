@@ -13,6 +13,8 @@ _CENTRAL_HEADER = struct.Struct("<4s6H3I5H2I")
 _LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 _ZIP64_LOCATOR = struct.Struct("<4sIQI")
 _ZIP64_END_RECORD = struct.Struct("<4sQ2H2I4Q")
+# The ZIP64 size field excludes the signature and the size field itself.
+_ZIP64_FIXED_DATA_SIZE = _ZIP64_END_RECORD.size - 12
 
 
 @dataclass(frozen=True)
@@ -21,9 +23,14 @@ class _Directory:
     end: int
     entries: int
     prefix_size: int
+    zip64_extension_size: int
 
 
 def _locate_directory(content: bytes) -> _Directory:
+    """Given a complete ZIP, return validated directory and ZIP64 extension bounds.
+
+    Reject inconsistent offsets, sizes and multi-disk archives with BadZipFile.
+    """
     end = content.rfind(b"PK\x05\x06", max(0, len(content) - 65535 - _END_RECORD.size))
     if end < 0 or end + _END_RECORD.size > len(content):
         raise zipfile.BadZipFile("Missing ZIP end record")
@@ -31,6 +38,7 @@ def _locate_directory(content: bytes) -> _Directory:
     if end + _END_RECORD.size + comment_size != len(content):
         raise zipfile.BadZipFile("Invalid ZIP comment length")
 
+    zip64_extension_size = 0
     locator_position = end - _ZIP64_LOCATOR.size
     if locator_position >= 0 and content[locator_position : locator_position + 4] == b"PK\x06\x07":
         _, record_disk, record_offset, disks = _ZIP64_LOCATOR.unpack_from(content, locator_position)
@@ -54,6 +62,7 @@ def _locate_directory(content: bytes) -> _Directory:
             or offset + size != record_offset
         ):
             raise zipfile.BadZipFile("Invalid ZIP64 end record")
+        zip64_extension_size = record_size - _ZIP64_FIXED_DATA_SIZE
         end = record_position
     elif entries == 0xFFFF or size == 0xFFFFFFFF or offset == 0xFFFFFFFF:
         raise zipfile.BadZipFile("Missing ZIP64 directory information")
@@ -64,7 +73,9 @@ def _locate_directory(content: bytes) -> _Directory:
         raise zipfile.BadZipFile("Multi-disk ZIP archives are not supported")
     if start < 0 or prefix_size < 0 or entries > size // _CENTRAL_HEADER.size:
         raise zipfile.BadZipFile("Invalid ZIP directory bounds")
-    return _Directory(start=start, end=end, entries=entries, prefix_size=prefix_size)
+    return _Directory(
+        start=start, end=end, entries=entries, prefix_size=prefix_size, zip64_extension_size=zip64_extension_size
+    )
 
 
 def _local_header_offset(*, offset: int, file_size: int, compressed_size: int, extra: bytes) -> int:
@@ -94,16 +105,24 @@ def open_zip_with_replacement_names(content: bytes) -> zipfile.ZipFile:
     temporarily read affected names as CP437 (a reversible byte mapping), and
     expose their lossy UTF-8 form through ZipInfo.filename. orig_filename stays
     byte-preserving so zipfile still checks local/central name consistency.
+    Recovery operates on a copy and raises BadZipFile for invalid directory
+    bounds. Member reads retain zipfile's payload integrity checks.
     Callers must reject collisions and unsafe paths in the recovered names.
     """
     try:
         return zipfile.ZipFile(io.BytesIO(content))
-    except UnicodeDecodeError:
-        pass
-
-    directory = _locate_directory(content)
+    except (UnicodeDecodeError, zipfile.BadZipFile) as error:
+        directory = _locate_directory(content)
+        if isinstance(error, zipfile.BadZipFile) and not directory.zip64_extension_size:
+            raise
 
     patched = bytearray(content)
+    if directory.zip64_extension_size:
+        # Older zipfile readers assume the fixed ZIP64 record abuts the locator.
+        # Only the trailer moves, so directory and member offsets stay intact.
+        extension_start = directory.end + _ZIP64_END_RECORD.size
+        del patched[extension_start : extension_start + directory.zip64_extension_size]
+        struct.pack_into("<Q", patched, directory.end + 4, _ZIP64_FIXED_DATA_SIZE)
     recovered: dict[int, str] = {}
     cursor = directory.start
     for index in range(directory.entries):

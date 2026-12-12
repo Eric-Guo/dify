@@ -7,7 +7,8 @@ import pytest
 from libs.zip_filename_recovery import open_zip_with_replacement_names
 
 
-def _zip64(monkeypatch: pytest.MonkeyPatch, limit: int) -> bytes:
+def _zip64(monkeypatch: pytest.MonkeyPatch, limit: int, *, extension: bytes = b"") -> bytes:
+    """Build a small ZIP64 with the requested size threshold and optional trailer data."""
     output = io.BytesIO()
     with monkeypatch.context() as scoped:
         scoped.setattr(zipfile, "ZIP64_LIMIT", limit)
@@ -17,6 +18,13 @@ def _zip64(monkeypatch: pytest.MonkeyPatch, limit: int) -> bytes:
     content = output.getvalue()
     assert len(content) < 2048
     assert b"PK\x06\x06" in content
+    if extension:
+        extended = bytearray(content)
+        record = extended.rindex(b"PK\x06\x06")
+        locator = extended.rindex(b"PK\x06\x07")
+        struct.pack_into("<Q", extended, record + 4, 44 + len(extension))
+        extended[locator:locator] = extension
+        return bytes(extended)
     return content
 
 
@@ -42,27 +50,29 @@ def test_zip64_uses_extended_values_when_legacy_fields_are_sentinels(monkeypatch
 
 
 def test_zip64_extensible_data_is_not_part_of_central_directory(monkeypatch: pytest.MonkeyPatch) -> None:
-    content = bytearray(_zip64(monkeypatch, 0))
-    record = content.rfind(b"PK\x06\x06")
-    locator = content.rfind(b"PK\x06\x07")
-    extension = b"extension"
-    struct.pack_into("<Q", content, record + 4, 44 + len(extension))
-    content[locator:locator] = extension
-    damaged = bytes(content).replace(b"\xc3\xa9.py", b"\xffa.py")
+    """An extension must leave both intact and recovered members readable."""
+    content = _zip64(monkeypatch, 0, extension=b"extension")
+    with open_zip_with_replacement_names(content) as archive:
+        assert archive.read("scripts/\u00e9.py") == b"print('ok')\n"
+    damaged = content.replace(b"\xc3\xa9.py", b"\xffa.py")
     with open_zip_with_replacement_names(damaged) as archive:
         assert archive.read("scripts/\ufffda.py") == b"print('ok')\n"
 
 
-def test_zip64_recovery_preserves_crc_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    content = _zip64(monkeypatch, 0)
+@pytest.mark.parametrize("extension", [b"", b"extension"])
+def test_zip64_recovery_preserves_crc_checks(monkeypatch: pytest.MonkeyPatch, extension: bytes) -> None:
+    """Reject a damaged payload on read even when the ZIP64 trailer needs normalization."""
+    content = _zip64(monkeypatch, 0, extension=extension)
     damaged = content.replace(b"\xc3\xa9.py", b"\xffa.py").replace(b"print('ok')", b"print('NO')")
     with open_zip_with_replacement_names(damaged) as archive:
         with pytest.raises(zipfile.BadZipFile, match="CRC"):
             archive.read("scripts/\ufffda.py")
 
 
-def test_zip64_recovery_rejects_mismatched_local_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    original = _zip64(monkeypatch, 0)
+@pytest.mark.parametrize("extension", [b"", b"extension"])
+def test_zip64_recovery_rejects_mismatched_local_name(monkeypatch: pytest.MonkeyPatch, extension: bytes) -> None:
+    """Reject inconsistent ZIP member names regardless of the trailer layout."""
+    original = _zip64(monkeypatch, 0, extension=extension)
     directory = original.index(b"PK\x01\x02")
     damaged = original[:directory] + original[directory:].replace(b"\xc3\xa9.py", b"\xffa.py")
     with pytest.raises(zipfile.BadZipFile, match="names differ"):

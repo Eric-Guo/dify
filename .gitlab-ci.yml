@@ -1,0 +1,206 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
+stages: [test, integration]
+
+default:
+  interruptible: true
+
+variables:
+  UV_VERSION: '0.13.4'
+  UV_CACHE_DIR: '$CI_PROJECT_DIR/.cache/uv'
+  PYTEST_XDIST_AUTO_NUM_WORKERS: '4'
+  NEXT_TELEMETRY_DISABLED: '1'
+  pnpm_config_verify_deps_before_run: 'false'
+
+.python:
+  image: python:3.13-bookworm
+  before_script:
+    - pip install --no-cache-dir "uv==$UV_VERSION"
+
+api:
+  extends: .python
+  timeout: 90m
+  cache:
+    key:
+      files: [api/uv.lock]
+      prefix: api
+    paths: [.cache/uv/]
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends libmagic1 libmpfr-dev libmpc-dev
+    - uv sync --locked --project api --dev --group evaluation
+    - export UV_NO_SYNC=1
+    - uv run --project api ruff format --check api
+    - make check
+    - uv run --directory api lint-imports
+    - uv run --project api dotenv-linter ./api/.env.example ./web/.env.example
+    - uv run --project api python api/dev/generate_billing_client.py --check
+    - uv run --project api python api/dev/lint_response_contracts.py --fail-on-mismatch
+    - make type-check
+    - uv run --directory api flask db upgrade 'base:head' --sql > /dev/null
+    - uv run --directory api flask db downgrade 'head:base' --sql > /dev/null
+    - uv run --project api pytest scripts/stress-test/test_setup_scripts.py
+    - uv run --project api python -c "from unstructured.nlp.tokenize import sent_tokenize; sent_tokenize('Warm up.')"
+    # The Makefile runs controllers in their own pytest invocation.
+    - make test
+
+agent:
+  extends: .python
+  script:
+    - uv sync --locked --project dify-agent --dev --extra server
+    - make -C dify-agent check typecheck test
+
+runtime:
+  image: golangci/golangci-lint:v2.16.0
+  script:
+    - cd dify-agent-runtime
+    - golangci-lint run ./...
+    - go test -race -count=1 ./...
+
+.node:
+  image: node:24.24.0-bookworm
+  variables:
+    pnpm_config_store_dir: '$CI_PROJECT_DIR/.cache/pnpm'
+    NODE_OPTIONS: --max-old-space-size=4096
+  cache:
+    key:
+      files: [pnpm-lock.yaml]
+      prefix: pnpm
+    paths: [.cache/pnpm/]
+  before_script:
+    - corepack enable
+    - pnpm install --frozen-lockfile
+
+# Console types and runtime modules load the API schema from Python sources.
+.web:
+  extends: .node
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends python3-venv libmagic1 libmpfr-dev libmpc-dev
+    - python3 -m venv /opt/uv
+    - export PATH="/opt/uv/bin:$PATH"
+    - pip install --no-cache-dir "uv==$UV_VERSION"
+    - uv sync --locked --project api --python 3.13
+    - !reference [.node, before_script]
+
+web-checks:
+  extends: .web
+  script:
+    - pnpm -C web exec next typegen
+    - pnpm -C web run i18n:check-types
+    - pnpm -C web run lint:browser-spec-policy
+    - NODE_OPTIONS=--max-old-space-size=6144 pnpm -C web run lint:tss
+    - pnpm check
+    - pnpm --workspace-concurrency=2 -r run type-check
+    - pnpm -C e2e run check:scenarios
+    - pnpm -C e2e run test:unit
+    - pnpm -C packages/contracts run gen-api-openapi
+    - pnpm -C packages/contracts exec vp test run --maxWorkers=2
+    - pnpm -C packages/openapi-content-mapper test
+    - pnpm -C packages/openapi-content-mapper run test:repository
+
+web-unit:
+  extends: .web
+  timeout: 90m
+  script:
+    - pnpm -C web exec vp test run --project unit --maxWorkers=4 --reporter=minimal
+
+web-browser:
+  extends: .web
+  timeout: 90m
+  script:
+    - pnpm -C web exec playwright install --with-deps --only-shell chromium
+    - pnpm -C web exec vp test run --project browser --maxWorkers=4 --silent=passed-only
+    - pnpm -C packages/dify-ui-docs exec vp test run --maxWorkers=2
+    - pnpm -C packages/dify-ui-docs build
+    - pnpm -C packages/dify-ui-docs run test:static
+    - pnpm -C packages/dify-ui-docs run export:package-docs
+    - pnpm -C packages/dify-ui exec vp test run --project unit --maxWorkers=4
+    - pnpm -C packages/dify-ui run test:visual --maxWorkers=2
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths:
+      - web/.vitest-browser/
+      - packages/dify-ui/.vitest-browser/
+      - packages/dify-ui/.vitest/attachments/
+
+cli-and-packages:
+  extends: .node
+  script:
+    - npm install --global "bun@$(cat cli/.bun-version)"
+    - pnpm -C packages/dev-proxy test --run --maxWorkers=1
+    - |
+      for package in tooling image-resources nuqs-jotai jotai-tanstack-form; do
+        pnpm -C "packages/$package" exec vp test run --maxWorkers=2 || exit 1
+      done
+    - pnpm -C sdks/nodejs-client exec vp test run
+    - pnpm -C sdks/nodejs-client build
+    - (cd sdks/nodejs-client && node --input-type=module -e "import { access } from 'node:fs/promises'; import 'dify-client'; await access('dist/index.d.ts')")
+    - cd cli
+    - node scripts/release-naming.mjs validate
+    - pnpm run ci
+
+php-sdk:
+  image: composer:2
+  script:
+    - cd sdks/php-client
+    - composer install --prefer-dist --no-interaction --no-progress
+    - for test_file in tests/*_test.php; do php "$test_file" || exit 1; done
+
+# Use a dedicated Linux shell runner tagged docker-shell with Docker Compose v2,
+# uv, Node 24, pnpm, Go and the Playwright system libraries. Suites share host ports.
+.docker:
+  stage: integration
+  tags: [docker-shell]
+  resource_group: dify-docker
+  interruptible: false
+  timeout: 90m
+  before_script:
+    - docker info > /dev/null
+    - docker compose version
+
+api-integration:
+  extends: .docker
+  script:
+    - uv sync --project api --locked --dev
+    - >-
+      uv run --project api --dev pytest -p no:benchmark --no-cov -n auto
+      --start-middleware --middleware-stop-timeout 2 --timeout 180
+      api/tests/e2e_tests/middleware/workflow api/tests/e2e_tests/middleware/tools
+      api/tests/e2e_tests/containers
+
+vector-databases:
+  extends: .docker
+  script:
+    - uv sync --project api --locked --dev
+    - >-
+      uv run --project api --dev pytest --no-cov --start-vdb --timeout 180
+      api/providers/vdb/vdb-chroma/tests/e2e_tests
+      api/providers/vdb/vdb-pgvector/tests/e2e_tests
+      api/providers/vdb/vdb-qdrant/tests/e2e_tests
+      api/providers/vdb/vdb-weaviate/tests/e2e_tests
+
+web-e2e:
+  extends: .docker
+  script:
+    - uv sync --project api --locked --dev
+    - pnpm install --frozen-lockfile
+    - pnpm -C e2e exec playwright install --only-shell chromium
+    - pnpm -C e2e run e2e:full
+
+runtime-integration:
+  extends: .docker
+  script:
+    - make -C dify-agent-runtime integration
+  after_script:
+    - make -C dify-agent-runtime integration-down
+
+docker-build:
+  extends: .docker
+  script:
+    - uv run --no-project --python 3.13 python -m unittest discover -s docker/tests
+    - bash docker/ssrf_proxy/test_agent_ssrf_allowlist_unit.sh
+    - bash docker/ssrf_proxy/test_ssrf_proxy_config.sh
+    - docker build -f api/Dockerfile .
+    - docker build -f web/Dockerfile .

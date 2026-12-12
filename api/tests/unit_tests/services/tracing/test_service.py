@@ -1620,7 +1620,8 @@ class TestApplicationTraceNodeAliasCases:
                 "LOGSTORE_PG_MODE_ENABLED": "false",
                 "ALIYUN_SLS_ACCESS_KEY_ID": "test-access-key",
                 "ALIYUN_SLS_ACCESS_KEY_SECRET": "test-secret",
-                "ALIYUN_SLS_ENDPOINT": "https://sls.example.test",
+                # LogClient resolves the endpoint during construction, before any HTTP request.
+                "ALIYUN_SLS_ENDPOINT": "https://127.0.0.1",
                 "ALIYUN_SLS_REGION": "test-region",
             }.items():
                 monkeypatch.setenv(key, value)

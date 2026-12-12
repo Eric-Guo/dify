@@ -83,7 +83,7 @@ function LivePanel() {
   ) : null
 }
 
-it.each([false, true])('persists DOCX comment extraction with readOnly=%s', async (readOnly) => {
+function renderCommentExtractionPanel(readOnly: boolean) {
   const data: DocExtractorNodeType = {
     title: 'Document Extractor',
     desc: '',
@@ -113,18 +113,30 @@ it.each([false, true])('persists DOCX comment extraction with readOnly=%s', asyn
   const toggle = screen.getByRole('switch', {
     name: 'workflow.nodes.docExtractor.extractComments.title',
   })
+  const clickToggle = async () => {
+    await user.click(toggle)
+    act(() => store.getState().flushPendingSync())
+  }
+  return { toggle, clickToggle, sync }
+}
+
+it('defaults DOCX comment extraction to off and syncs changes in both directions', async () => {
+  const { toggle, clickToggle, sync } = renderCommentExtractionPanel(false)
   expect(toggle).not.toBeChecked()
 
-  await user.click(toggle)
-  act(() => store.getState().flushPendingSync())
+  await clickToggle()
+  expect(toggle).toBeChecked()
+  expect(sync).toHaveBeenCalledOnce()
 
-  if (readOnly) {
-    expect(toggle).not.toBeChecked()
-    expect(sync).not.toHaveBeenCalled()
-  } else {
-    expect(toggle).toBeChecked()
-    expect(sync).toHaveBeenCalledOnce()
-    await user.click(toggle)
-    expect(toggle).not.toBeChecked()
-  }
+  await clickToggle()
+  expect(toggle).not.toBeChecked()
+  expect(sync).toHaveBeenCalledTimes(2)
+})
+
+it('leaves DOCX comment extraction unchanged on a read-only canvas', async () => {
+  const { toggle, clickToggle, sync } = renderCommentExtractionPanel(true)
+
+  await clickToggle()
+  expect(toggle).not.toBeChecked()
+  expect(sync).not.toHaveBeenCalled()
 })

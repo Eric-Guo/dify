@@ -442,7 +442,8 @@ class TestApplicationTraceLogstoreCases:
         monkeypatch.setenv("LOGSTORE_PG_MODE_ENABLED", "false")
         monkeypatch.setenv("ALIYUN_SLS_ACCESS_KEY_ID", "test-access-key")
         monkeypatch.setenv("ALIYUN_SLS_ACCESS_KEY_SECRET", "test-secret")
-        monkeypatch.setenv("ALIYUN_SLS_ENDPOINT", "https://sls.example.test")
+        # LogClient probes its source IP before the HTTP transport is used. Avoid DNS here.
+        monkeypatch.setenv("ALIYUN_SLS_ENDPOINT", "https://127.0.0.1")
         monkeypatch.setenv("ALIYUN_SLS_REGION", "test-region")
         monkeypatch.setattr(AliyunLogStore, "_instance", None)
         monkeypatch.setattr(AliyunLogStore, "_initialized", False)

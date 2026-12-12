@@ -40,9 +40,12 @@ from tests.e2e_tests.contracts.controllers.console.explore.test_message_suggeste
     harness as installed_app_harness,
 )
 from tests.e2e_tests.contracts.controllers.console.test_message_feedback import _admin_route
+from tests.e2e_tests.contracts.controllers.web.test_message_list import remote_files as message_file_server
 from tests.helpers.unit.model_factories import make_message
 
 __all__ = ["installed_app_harness"]
+
+remote_files = message_file_server
 
 _CREATED_AT = datetime(2024, 1, 1)
 
@@ -160,8 +163,11 @@ def _add_extra_content(state: _Harness, message_id: str) -> HumanInputForm:
 
 @pytest.mark.parametrize("kind", ["app", "agent"])
 def test_list_preserves_complete_response_and_older_page_order(
-    harness: _Harness, kind: Literal["app", "agent"]
+    harness: _Harness, kind: Literal["app", "agent"], remote_files: tuple[str, list[tuple[str, str, bool]]]
 ) -> None:
+    """Given a local attachment server, list and detail preserve file metadata outside DB transactions."""
+    remote_url, requests = remote_files
+    photo_url = f"{remote_url}/photo.png"
     route = _route(harness, kind)
     oldest = _older_message(harness, age=2)
     middle = _older_message(harness, age=1)
@@ -182,7 +188,7 @@ def test_list_preserves_complete_response_and_older_page_order(
             message_id=middle.id,
             type=FileType.IMAGE,
             transfer_method=FileTransferMethod.REMOTE_URL,
-            url="https://example.com/photo.png",
+            url=photo_url,
             created_by_role=CreatorUserRole.ACCOUNT,
             created_by=harness.account.id,
         )
@@ -248,13 +254,15 @@ def test_list_preserves_complete_response_and_older_page_order(
     assert item["annotation_hit_history"]["annotation_create_account"]["id"] == harness.account.id
     assert item["agent_thoughts"][0]["thought"] == "Consider the request"
     assert item["message_files"][0]["id"] == attachment.id
-    assert item["message_files"][0]["url"] == "https://example.com/photo.png"
+    assert item["message_files"][0]["url"] == photo_url
+    assert item["message_files"][0]["size"] == 42
     assert item["extra_contents"][0]["workflow_run_id"] == form.workflow_run_id
     assert item["extra_contents"][0]["submitted"] is False
     detail_route = route.removesuffix("/chat-messages") + f"/messages/{middle.id}"
     detail = _get(harness, detail_route)
     assert detail.status_code == 200
     assert detail.get_json() == item
+    assert requests == [("HEAD", "/photo.png", False)] * 2
     response = _get(harness, route, query=f"limit=2&first_id={middle.id}")
     assert response.status_code == 200
     assert response.get_json()["has_more"] is False
