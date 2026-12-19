@@ -302,9 +302,16 @@ def test_guest_connection_cleanup_schedule_and_worker_queue(
 )
 @pytest.mark.parametrize("configured_control_queue", ["", " external-agents-test-control "])
 def test_external_agent_beat_modes_and_isolated_delivery_routes(
-    enabled: bool, drain_while_disabled: bool, command_interval: int | None, configured_control_queue: str
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool,
+    drain_while_disabled: bool,
+    command_interval: int | None,
+    configured_control_queue: str,
 ) -> None:
-    """Exercise both timers and confirm existing task routes survive any Beat mode."""
+    """For each Beat mode, verify delivery routes without touching a configured external broker."""
+    # Celery reads these directly from the environment before checking the app config.
+    monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+    monkeypatch.delenv("CELERY_BROKER_WRITE_URL", raising=False)
     with (
         setup_default_app(TestApp()),
         config_overrides_context(
@@ -339,6 +346,7 @@ def test_external_agent_beat_modes_and_isolated_delivery_routes(
                     "schedule": timedelta(seconds=47),
                     "options": {"queue": control_queue, "expires": 60},
                 }
+            assert app.conf.broker_write_url == "memory://"
             with app.connection_for_write() as connection:
                 # A real old cleanup envelope stays queued while BYOA publishes
                 # and consumes its own commands. No worker executes either here.
