@@ -376,13 +376,19 @@ def test_audio_personal_auth_precedes_json_validation(
 
 
 @pytest.mark.parametrize("admission_app", [(AppMode.ADVANCED_CHAT, "app", WhereisUserArg.FORM)], indirect=True)
-@pytest.mark.parametrize("filename", ["recording.mp3", "recording.wav", "recording.m4a"])
-def test_asr_accepts_client_detected_media_type(
+@pytest.mark.parametrize(
+    ("filename", "mime"),
+    [("recording.mp3", "audio/mpeg"), ("recording.wav", "audio/x-wav"), ("recording.m4a", "audio/mp4")],
+)
+# spec: webapp-runtime-and-conversations/speech-recognition-accepts-common-audio-media-types
+def test_asr_accepts_common_client_media_types(
     admission_app: AdmissionApp,
     sqlite_session_factory: sessionmaker[Session],
     audio_runtime: AudioRuntimeObservations,
     filename: str,
+    mime: str,
 ) -> None:
+    """Transcribe client-declared media types independently of the host's MIME database."""
     _publish(
         admission_app,
         sqlite_session_factory,
@@ -392,7 +398,7 @@ def test_asr_accepts_client_detected_media_type(
     admission_app.flask.register_blueprint(service_api_blueprint)
     response = admission_app.flask.test_client().post(
         "/v1/audio-to-text",
-        data={"file": (BytesIO(b"recording"), filename), "user": "caller"},
+        data={"file": (BytesIO(b"recording"), filename, mime), "user": "caller"},
         headers={"Authorization": f"Bearer {admission_app.token}"},
     )
     assert response.status_code == 200, response.data
