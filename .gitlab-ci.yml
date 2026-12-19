@@ -182,7 +182,11 @@ api-integration:
     # Pull optional Testcontainers images before pytest starts its per-test timeout.
     # The sandbox fixture and sharded Redis tests use different tags from Compose.
     - |
-      for image in "${DIFY_SANDBOX_TEST_IMAGE:-langgenius/dify-sandbox:0.2.14}" langgenius/dify-plugin-daemon:0.6.17-local redis:7-alpine; do
+      for image in \
+        "${DIFY_SANDBOX_TEST_IMAGE:-langgenius/dify-sandbox:0.2.14}" \
+        langgenius/dify-plugin-daemon:0.6.17-local \
+        redis:7-alpine \
+        "${TEST_MYSQL_IMAGE:-mysql:8.0}"; do
         docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" || exit 1
       done
     - >-
