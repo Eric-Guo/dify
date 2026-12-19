@@ -123,16 +123,31 @@ class TestWorkspacePermissionService:
 
 
 class TestWebAppAuth:
-    def test_is_user_allowed_returns_result_field(self) -> None:
+    @pytest.mark.parametrize("decision", [True, False])
+    def test_is_user_allowed_returns_result_field(self, decision: bool) -> None:
+        """Pass through either explicit boolean decision unchanged."""
         with patch(f"{MODULE}.EnterpriseRequest") as req:
-            req.send_request.return_value = {"result": True}
-            assert EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp("u1", "a1") is True
+            req.send_request.return_value = {"result": decision}
+            assert EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp("u1", "a1") is decision
 
     @pytest.mark.parametrize("response", [{}, None, [], {"result": None}, {"result": "false"}, {"result": 1}])
     def test_is_user_allowed_rejects_invalid_decisions(self, monkeypatch: pytest.MonkeyPatch, response: object) -> None:
+        """Invalid responses must never become affirmative or explicit negative decisions."""
         monkeypatch.setattr(f"{MODULE}.EnterpriseRequest.send_request", lambda *_args, **_kwargs: response)
-        with pytest.raises(EnterpriseServiceError):
-            EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp("u1", "a1")
+        assert EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp("u1", "a1") is None
+
+    @pytest.mark.parametrize(
+        "failure", [httpx.ConnectError("offline"), EnterpriseAPIError("unavailable"), ValueError()]
+    )
+    def test_unavailable_permission_checks(self, failure: Exception) -> None:
+        """Failed lookups yield no decision or batch entries, while single access mode reads stay strict."""
+        with patch(f"{MODULE}.EnterpriseRequest.send_request", side_effect=failure):
+            auth = EnterpriseService.WebAppAuth
+            assert auth.is_user_allowed_to_access_webapp("u1", "a1") is None
+            assert auth.batch_is_user_allowed_to_access_webapps("u1", ["a1"]) == {}
+            assert auth.batch_get_app_access_mode_by_id(["a1"]) == {}
+            with pytest.raises(type(failure)):
+                auth.get_app_access_mode_by_id("a1")
 
     def test_batch_is_user_allowed_returns_empty_for_no_apps(self) -> None:
         assert EnterpriseService.WebAppAuth.batch_is_user_allowed_to_access_webapps("u1", []) == {}

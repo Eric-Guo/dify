@@ -18,9 +18,7 @@ from services.enterprise.base import (
     MCPTokenError,
 )
 from services.entities.feature_entities import LicenseStatus
-from services.errors.enterprise import (
-    EnterpriseServiceError,
-)
+from services.errors.enterprise import EnterpriseServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +27,6 @@ DEFAULT_WORKSPACE_JOIN_TIMEOUT_SECONDS = 1.0
 LICENSE_STATUS_CACHE_KEY = "enterprise:license:status"
 VALID_LICENSE_CACHE_TTL = 600  # 10 minutes — valid licenses are stable
 INVALID_LICENSE_CACHE_TTL = 30  # 30 seconds — short so admin fixes are picked up quickly
-
-
-PERMISSION_CHECK_MODES: frozenset[WebAppAccessMode] = frozenset(
-    {WebAppAccessMode.PRIVATE, WebAppAccessMode.PRIVATE_ALL}
-)
 
 
 class WebAppSettings(BaseModel):
@@ -286,20 +279,23 @@ class EnterpriseService:
 
     class WebAppAuth:
         @classmethod
-        def is_user_allowed_to_access_webapp(cls, user_id: str, app_id: str):
+        def is_user_allowed_to_access_webapp(cls, user_id: str, app_id: str) -> bool | None:
+            """Look up a user and app by ID. Only an explicit boolean is a decision.
+
+            Return None for invalid or unavailable responses so direct checks deny access
+            and the strict Web App policy gateway can distinguish an outage from a denial.
+            """
             params = {"userId": user_id, "appId": app_id}
             try:
                 data = EnterpriseRequest.send_request("GET", "/webapp/permission", params=params)
-            except (ValueError, httpx.HTTPError) as exc:
-                logger.warning("Failed to fetch enterprise webapp permission for %s: %s", app_id, exc)
-                return False
+            except (EnterpriseServiceError, ValueError, httpx.HTTPError):
+                logger.warning("Failed to fetch enterprise webapp permission for %s", app_id)
+                return None
 
-            if not isinstance(data, dict):
-                logger.warning("Unexpected enterprise webapp permission payload: %r", data)
-                return False
-
-            result = data.get("result")
-            return bool(result)
+            if not isinstance(data, dict) or not isinstance(result := data.get("result"), bool):
+                logger.warning("Invalid enterprise webapp permission for %s", app_id)
+                return None
+            return result
 
         @classmethod
         def batch_is_user_allowed_to_access_webapps(cls, user_id: str, app_ids: list[str]):
@@ -308,7 +304,7 @@ class EnterpriseService:
             body = {"userId": user_id, "appIds": app_ids}
             try:
                 data = EnterpriseRequest.send_request("POST", "/webapp/permission/batch", json=body)
-            except (ValueError, httpx.HTTPError) as exc:
+            except (EnterpriseServiceError, ValueError, httpx.HTTPError) as exc:
                 logger.warning("Failed to fetch enterprise webapp permissions for %s: %s", app_ids, exc)
                 return {}
 
@@ -340,7 +336,7 @@ class EnterpriseService:
             body = {"appIds": app_ids}
             try:
                 data = EnterpriseRequest.send_request("POST", "/webapp/access-mode/batch/id", json=body)
-            except (ValueError, httpx.HTTPError) as exc:
+            except (EnterpriseServiceError, ValueError, httpx.HTTPError) as exc:
                 logger.warning("Failed to fetch enterprise webapp access modes for %s: %s", app_ids, exc)
                 return {}
 
