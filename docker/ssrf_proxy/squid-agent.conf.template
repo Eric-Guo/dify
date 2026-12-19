@@ -6,8 +6,9 @@
 
 include /etc/squid/dify_common.conf
 
-acl dst_agent_backend dstdomain agent_backend
-acl dst_dify_api dstdomain api
+# Match URL hosts directly so literal IP checks never wait for reverse DNS.
+acl dst_agent_backend dstdomain -n agent_backend
+acl dst_dify_api dstdomain -n api
 acl path_files urlpath_regex -i ^/files/
 acl path_agent_stub urlpath_regex -i ^/agent-stub/
 

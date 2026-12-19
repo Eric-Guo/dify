@@ -39,7 +39,7 @@ generate_allowlist_config() {
         echo "# Allows selected private targets before the default private-network deny rule."
     } > "$ALLOW_PRIVATE_CONF"
     write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_IPS" "dify_allowed_private_networks" "dst"
-    write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_DOMAINS" "dify_allowed_private_domains" "dstdomain"
+    write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_DOMAINS" "dify_allowed_private_domains" "dstdomain -n"
 }
 
 assert_contains() {
@@ -68,13 +68,16 @@ generate_allowlist_config
 assert_not_contains "$ALLOW_PRIVATE_CONF" "dify_allowed_private_networks"
 assert_not_contains "$ALLOW_PRIVATE_CONF" "dify_allowed_private_domains"
 
-# IP and domain allowlists should match the workflow ssrf_proxy entrypoint format.
+# Domain exceptions must not reverse-resolve IP literals before the network deny rule.
+assert_contains "$ROOT_DIR/squid-agent.conf.template" "acl dst_agent_backend dstdomain -n agent_backend"
+assert_contains "$ROOT_DIR/squid-agent.conf.template" "acl dst_dify_api dstdomain -n api"
+assert_contains "$ROOT_DIR/docker-agent-entrypoint.sh" '"dify_allowed_private_domains" "dstdomain -n"'
 export SSRF_PROXY_ALLOW_PRIVATE_IPS="172.21.0.0/16,10.0.0.1"
 export SSRF_PROXY_ALLOW_PRIVATE_DOMAINS="internal_api,.corp.local"
 generate_allowlist_config
 assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_networks dst 172.21.0.0/16 10.0.0.1"
 assert_contains "$ALLOW_PRIVATE_CONF" "http_access allow client_localnet dify_allowed_private_networks"
-assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_domains dstdomain internal_api .corp.local"
+assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_domains dstdomain -n internal_api .corp.local"
 assert_contains "$ALLOW_PRIVATE_CONF" "http_access allow client_localnet dify_allowed_private_domains"
 
 # Glob-like tokens and newline separators must not be expanded or split by the shell.
@@ -82,7 +85,7 @@ export SSRF_PROXY_ALLOW_PRIVATE_IPS=$'172.21.0.0/16\n10.0.0.1'
 export SSRF_PROXY_ALLOW_PRIVATE_DOMAINS='*.corp.local,?internal.example'
 generate_allowlist_config
 assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_networks dst 172.21.0.0/16 10.0.0.1"
-assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_domains dstdomain *.corp.local ?internal.example"
+assert_contains "$ALLOW_PRIVATE_CONF" "acl dify_allowed_private_domains dstdomain -n *.corp.local ?internal.example"
 
 if ! grep -Fq "include /etc/squid/dify_allow_private.conf" "$ROOT_DIR/squid-agent.conf.template"; then
     echo "squid-agent.conf.template must include dify_allow_private.conf before the private-network deny rule."

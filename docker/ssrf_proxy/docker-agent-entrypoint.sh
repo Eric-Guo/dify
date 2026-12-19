@@ -37,7 +37,7 @@ write_optional_private_allowlist() {
     echo "# Allows selected private targets before the default private-network deny rule."
 } > "$ALLOW_PRIVATE_CONF"
 write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_IPS" "dify_allowed_private_networks" "dst"
-write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_DOMAINS" "dify_allowed_private_domains" "dstdomain"
+write_optional_private_allowlist "SSRF_PROXY_ALLOW_PRIVATE_DOMAINS" "dify_allowed_private_domains" "dstdomain -n"
 
 expand_env() {
     awk '{
