@@ -1,5 +1,11 @@
 services:
   weaviate:
+    # Keep test indexes independent of host data and the host disk's read-only threshold.
+    volumes:
+      - type: tmpfs
+        target: /var/lib/weaviate
+        tmpfs:
+          size: 536870912
     ports:
       - "${EXPOSE_WEAVIATE_PORT:-8080}:8080"
       - "${EXPOSE_WEAVIATE_GRPC_PORT:-50051}:50051"
