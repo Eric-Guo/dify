@@ -127,6 +127,8 @@ web-browser:
     - pnpm -C packages/dify-ui-docs run export:package-docs
     - pnpm -C packages/dify-ui exec vp test run --project unit --maxWorkers=4
     # Screenshot baselines are maintained on Linux Chromium.
+    # DejaVu Sans supplies the Command and Shift glyphs in keyboard shortcuts.
+    - apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core
     - pnpm -C packages/dify-ui run test:visual --maxWorkers=2
     - pnpm -C packages/dify-ui exec vp pack
     - git diff --exit-code -- packages/dify-ui/package.json
