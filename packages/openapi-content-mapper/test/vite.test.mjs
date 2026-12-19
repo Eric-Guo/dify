@@ -28,7 +28,8 @@ test('Vite watches new sidecars beside a symlink outside its root', async (t) =>
     root: client,
     logLevel: 'silent',
     plugins: [openapi()],
-    server: { port: 0, watch: { useFsEvents: false, usePolling: false } },
+    // macOS can miss the first fs.watch event immediately after registering the directory.
+    server: { port: 0, watch: { useFsEvents: false, usePolling: process.platform === 'darwin' } },
   })
   t.after(async () => {
     await server.close()
