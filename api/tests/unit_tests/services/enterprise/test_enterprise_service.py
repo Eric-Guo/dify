@@ -140,10 +140,10 @@ class TestWebAppAuth:
         "failure", [httpx.ConnectError("offline"), EnterpriseAPIError("unavailable"), ValueError()]
     )
     def test_unavailable_permission_checks(self, failure: Exception) -> None:
-        """Failed lookups yield no decision or batch entries, while single access mode reads stay strict."""
+        """Failed lookups deny access or yield empty batches, while single access mode reads stay strict."""
         with patch(f"{MODULE}.EnterpriseRequest.send_request", side_effect=failure):
             auth = EnterpriseService.WebAppAuth
-            assert auth.is_user_allowed_to_access_webapp("u1", "a1") is None
+            assert auth.is_user_allowed_to_access_webapp("u1", "a1") is False
             assert auth.batch_is_user_allowed_to_access_webapps("u1", ["a1"]) == {}
             assert auth.batch_get_app_access_mode_by_id(["a1"]) == {}
             with pytest.raises(type(failure)):

@@ -282,15 +282,15 @@ class EnterpriseService:
         def is_user_allowed_to_access_webapp(cls, user_id: str, app_id: str) -> bool | None:
             """Look up a user and app by ID. Only an explicit boolean is a decision.
 
-            Return None for invalid or unavailable responses so direct checks deny access
-            and the strict Web App policy gateway can distinguish an outage from a denial.
+            Deny access on request failure. Return None for malformed decisions so
+            the policy gateway reports invalid policy data and direct checks fail closed.
             """
             params = {"userId": user_id, "appId": app_id}
             try:
                 data = EnterpriseRequest.send_request("GET", "/webapp/permission", params=params)
             except (EnterpriseServiceError, ValueError, httpx.HTTPError):
                 logger.warning("Failed to fetch enterprise webapp permission for %s", app_id)
-                return None
+                return False
 
             if not isinstance(data, dict) or not isinstance(result := data.get("result"), bool):
                 logger.warning("Invalid enterprise webapp permission for %s", app_id)
