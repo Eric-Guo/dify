@@ -36,12 +36,20 @@ api:
     - uv run --directory api lint-imports
     - uv run --project api dotenv-linter ./api/.env.example ./web/.env.example
     - uv run --project api python api/dev/generate_billing_client.py --check
+    - uv run --project api python api/dev/generate_knowledge_fs_contract.py --check
+    - uv run --project api python scripts/check_openspec_coverage.py
     - uv run --project api python api/dev/lint_response_contracts.py --fail-on-mismatch
     - make type-check
     - uv run --directory api flask db upgrade 'base:head' --sql > /dev/null
     - uv run --directory api flask db downgrade 'head:base' --sql > /dev/null
     - uv run --project api pytest scripts/stress-test/test_setup_scripts.py
-    - uv run --project api python -c "from unstructured.nlp.tokenize import sent_tokenize; sent_tokenize('Warm up.')"
+    # The first tokenization can download the spaCy model. Retry only that step.
+    - |
+      for attempt in 1 2 3; do
+        uv run --project api python -c "from unstructured.nlp.tokenize import sent_tokenize; sent_tokenize('Warm up.')" && break
+        if [ "$attempt" -eq 3 ]; then exit 1; fi
+        sleep "$((attempt * 5))"
+      done
     # The Makefile runs controllers in their own pytest invocation.
     - make test
 
@@ -86,6 +94,7 @@ runtime:
 web-checks:
   extends: .web
   script:
+    - OPENSPEC_TELEMETRY=0 npm exec --yes --package=@fission-ai/openspec@2.4.1 -- openspec validate --specs --strict
     - pnpm -C web exec next typegen
     - pnpm -C web run i18n:check-types
     - pnpm -C web run lint:browser-spec-policy
@@ -98,6 +107,7 @@ web-checks:
     - pnpm -C packages/contracts exec vp test run --maxWorkers=2
     - pnpm -C packages/openapi-content-mapper test
     - pnpm -C packages/openapi-content-mapper run test:repository
+    - pnpm -C packages/openapi-content-mapper run test:next
 
 web-unit:
   extends: .web
@@ -116,7 +126,10 @@ web-browser:
     - pnpm -C packages/dify-ui-docs run test:static
     - pnpm -C packages/dify-ui-docs run export:package-docs
     - pnpm -C packages/dify-ui exec vp test run --project unit --maxWorkers=4
+    # Screenshot baselines are maintained on Linux Chromium.
     - pnpm -C packages/dify-ui run test:visual --maxWorkers=2
+    - pnpm -C packages/dify-ui exec vp pack
+    - git diff --exit-code -- packages/dify-ui/package.json
   artifacts:
     when: on_failure
     expire_in: 7 days
@@ -204,3 +217,4 @@ docker-build:
     - bash docker/ssrf_proxy/test_ssrf_proxy_config.sh
     - docker build -f api/Dockerfile .
     - docker build -f web/Dockerfile .
+    - docker build -f dify-agent-runtime/docker/Dockerfile .
