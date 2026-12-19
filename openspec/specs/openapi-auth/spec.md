@@ -104,7 +104,7 @@ A `dfoa_` credential issued by the device flow SHALL authenticate the Dify accou
 
 ### Requirement: Authenticate an MCP sign-in bearer
 
-A `dfoa_` credential issued when an account signs an MCP client in to this surface's MCP server SHALL authenticate that account and SHALL be held to the access the account approved: `openapi:read` or also `openapi:write`, in one workspace or in every workspace the account belongs to. `openapi:write` SHALL include reading. It SHALL be accepted on the operations themselves as well as on the MCP endpoint, SHALL never carry the `full` scope, and SHALL otherwise be admitted as an account bearer. It SHALL answer 401 `invalid bearer` once it expires, its connection is ended, or the deployment turns this surface's MCP server off.
+A `dfoa_` credential from MCP sign-in SHALL authenticate the approving account on both MCP and direct operations as an account bearer. It SHALL grant only approved access to one workspace or all account workspaces, with `openapi:read` or `openapi:write` (includes reading), never `full`. Expiry, connection termination or disabling this MCP server SHALL cause 401 `invalid bearer`.
 
 #### Scenario: Read-only sign-in calls a write operation
 

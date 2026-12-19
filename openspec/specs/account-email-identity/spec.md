@@ -8,7 +8,7 @@ Define when two email addresses identify the same Dify account, how sign-in and 
 
 ### Requirement: Equivalent addresses share one normalized value
 
-Every account SHALL store a normalized value of its email, and two addresses SHALL be equivalent exactly when their normalized values are equal. Normalization SHALL lowercase the whole address with Unicode case rules. For consumer Gmail (`gmail.com`, `googlemail.com`) it SHALL also drop dots and any `+tag` from the local part and use `gmail.com` as the domain. For consumer Microsoft (`outlook.com`, `hotmail.com`, `live.com`, `msn.com`), Apple (`icloud.com`, `me.com`, `mac.com`) and Proton (`protonmail.com`, `proton.me`, `pm.me`, `protonmail.ch`) domains it SHALL drop any `+tag`; Apple domains SHALL become `icloud.com`, and Proton SHALL also drop dots, underscores and hyphens from the local part. Any other domain SHALL keep its local part unchanged apart from case. Normalizing a normalized value SHALL return it unchanged.
+Every account SHALL store its normalized email. Addresses SHALL be equivalent exactly when these values match. Normalization SHALL lowercase the entire address using Unicode rules and apply the consumer domain rules below. Other domains SHALL retain the local part apart from case. Repeated normalization SHALL give the same result.
 
 #### Scenario: Case-only variants are equivalent
 
@@ -18,13 +18,13 @@ Every account SHALL store a normalized value of its email, and two addresses SHA
 
 #### Scenario: Consumer Gmail ignores dots, tags and the googlemail domain
 
-- **GIVEN** `First.Last+tag@googlemail.com`
+- **GIVEN** a `gmail.com` or `googlemail.com` address such as `First.Last+tag@googlemail.com`
 - **WHEN** it is normalized
-- **THEN** the value is `firstlast@gmail.com`
+- **THEN** normalization removes dots and any `+tag` from the local part and uses `gmail.com`, giving `firstlast@gmail.com`
 
 #### Scenario: Microsoft, Apple and Proton domains ignore tags
 
-- **GIVEN** addresses with a `+tag` on a listed Microsoft, Apple or Proton domain
+- **GIVEN** addresses with a `+tag` on Microsoft (`outlook.com`, `hotmail.com`, `live.com`, `msn.com`), Apple (`icloud.com`, `me.com`, `mac.com`) or Proton (`protonmail.com`, `proton.me`, `pm.me`, `protonmail.ch`) domains
 - **WHEN** they are normalized
 - **THEN** the tag is dropped, Microsoft and Apple keep dots, Apple legacy domains become `icloud.com`, and Proton drops dots, underscores and hyphens
 
