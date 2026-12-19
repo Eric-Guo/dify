@@ -5,6 +5,7 @@ import { expect } from '@playwright/test'
 import { createTestApp } from '../../../support/api/apps.ts'
 import { getAppSiteURL } from '../../../support/api/web-apps.ts'
 import { syncRunnableWorkflowDraft } from '../../../support/api/workflows.ts'
+import { preparePreviousDayConversation } from '../../../support/chat-history.ts'
 import { createE2EResourceName } from '../../../support/naming.ts'
 
 const CHAT_MESSAGES_URL = '**/api/chat-messages'
@@ -111,6 +112,9 @@ When('the conversation is deleted in another tab', async function (this: DifyWor
   const { data: conversations } = (await listResponse.json()) as { data: { id: string }[] }
   expect(conversations, 'the scenario should have started one conversation').toHaveLength(1)
 
+  // thape protects conversations created on the current UTC day.
+  expect(this.createdAppIds).toHaveLength(1)
+  await preparePreviousDayConversation(this.createdAppIds[0]!, conversations[0]!.id)
   const deleteResponse = await request.delete(
     new URL(`conversations/${conversations[0]!.id}`, apiURL).href,
     { headers },
